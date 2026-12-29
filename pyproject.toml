@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taral"
+version = "0.1.0"
+description = "Incompressible flow solver with immersed bodies in JAX for CPUs, GPUs and TPUs, based on the algorithm of WaterLily.jl"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Piyush Pradhan" }]
+keywords = ["cfd", "jax", "gpu", "tpu", "immersed-boundary", "navier-stokes"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = ["jax>=0.8", "numpy"]
+
+[project.optional-dependencies]
+# Backends, named as in JAX. The lower bounds are the first JAX releases with the extra: pip ignores an unknown extra and would
+# silently install the CPU version
+cuda12 = ["jax[cuda12]>=0.8"]
+cuda13 = ["jax[cuda13]>=0.8"]
+cuda12-local = ["jax[cuda12-local]>=0.8"]
+cuda13-local = ["jax[cuda13-local]>=0.8"]
+rocm7 = ["jax[rocm7]>=0.12.1"]
+rocm7-local = ["jax[rocm7-local]>=0.9.2"]
+rocm10 = ["jax[rocm10]>=0.12.1"]
+oneapi = ["jax[oneapi]>=0.11"]
+tpu = ["jax[tpu]>=0.8"]
+dev = ["build", "pytest", "ruff"]
+
+[tool.setuptools]
+packages = ["taral"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+# Adopted from tinygrad's ruff.toml thanks @geohot
+indent-width = 4
+preview = true
+target-version = "py312"
+
+lint.select = [
+  "F",  # Pyflakes
+  "W6",
+  "E71",
+  "E72",
+  "E112",   # no-indented-block
+  "E113",   # unexpected-indentation
+  # "E124",
+  "E203",   # whitespace-before-punctuation
+  "E272",   # multiple-spaces-before-keyword
+  "E303",   # too-many-blank-lines
+  "E304",   # blank-line-after-decorator
+  "E501",   # line-too-long
+  # "E502",
+  "E702",   # multiple-statements-on-one-line-semicolon
+  "E703",   # useless-semicolon
+  "E731",   # lambda-assignment
+  "W191",   # tab-indentation
+  "W291",   # trailing-whitespace
+  "W293",   # blank-line-with-whitespace
+  "UP039",  # unnecessary-class-parentheses
+  "C416",   # unnecessary-comprehension
+  "RET506", # superfluous-else-raise
+  "RET507", # superfluous-else-continue
+  "A",      # builtin-variable-shadowing, builtin-argument-shadowing, builtin-attribute-shadowing
+  "SIM105", # suppressible-exception
+  "FURB110",# if-exp-instead-of-or-operator
+]
+
+# unused-variable, shadowing a Python builtin module, Module imported but unused
+lint.ignore = ["F841", "A005", "F401", "E731", "E501"]
+line-length = 150
+
+# extend-exclude keeps the default exclusions of ruff, such as build and dist
+extend-exclude = ["docs/", ".venv/"]
