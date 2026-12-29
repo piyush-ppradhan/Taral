@@ -3,14 +3,14 @@
 <p align="center">
   <img src="assets/bunny.gif" alt="Vortex sheets shed by the Stanford bunny">
   <br>
-  <sub>Vortex sheets shed by the Stanford bunny at Re = 5000, colored by spanwise vorticity (38 million cells).
-  Model: Stanford Computer Graphics Laboratory.</sub>
+  <sub>Vortex sheets shed by the Stanford bunny at Re = 5000, colored by spanwise vorticity (38 million cells).</sub>
 </p>
 
 Incompressible flow around static and moving bodies in [JAX](https://github.com/jax-ml/jax), on CPUs, GPUs and TPUs. Taral implements the
 algorithm of [WaterLily.jl](https://github.com/WaterLily-jl/WaterLily.jl) with a class-based interface in the style of
 [JAX-LaB](https://github.com/piyush-ppradhan/JAX-LaB). It depends only on `jax` and `numpy`.
 
+## Features
 - 2D and 3D Navier-Stokes equations on a uniform staggered grid, with predictor-corrector time stepping and adaptive time steps
 - Flux-limited QUICK, van Leer or central convection (implicit LES)
 - Bodies from signed distance functions, combined with `|`, `&` and `-`, immersed with the Boundary Data Immersion Method
