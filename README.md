@@ -91,3 +91,15 @@ Million cell updates per second (MLUPS) on NVIDIA RTX A5500 GPUs with JAX 0.12.2
 | Static sphere | 256³ | f32/f32 | 510 | 1036 | 2.03 |
 | Static sphere | 384³ | f32/f32 | 433 | 946 | 2.18 |
 | Static sphere | 256³ | f64/f64 | 141 | 298 | 2.11 |
+
+## Benchmarks
+<p align="center">
+  <img src="assets/validation.png" alt="Taral compared with reference solutions for four flows" width="900">
+</p>
+
+- **Taylor-Green vortex, Re = 1600:** decay rate of the kinetic energy, compared with the pseudo-spectral DNS of
+  [van Rees et al. (2011)](https://doi.org/10.1016/j.jcp.2010.11.031).
+- **Cylinder:** 32 cells per diameter in a domain of 40 x 32 diameters, compared with the fit of Williamson (1989) to experiments.
+- **Sphere:** 24 cells per diameter in a domain of 16 x 10 x 10 diameters, compared with the simulations of
+  [Johnson & Patel (1999)](https://doi.org/10.1017/S0022112098003206) and the correlation of Schiller & Naumann (1933).
+- **2D Taylor-Green vortex, Re = 100:** error of the velocity after one convective time, in double precision with a pressure tolerance of 1e-6.

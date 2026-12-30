@@ -1,5 +1,5 @@
 taral
-Copyright 2026 Piyush Pradhan
+Copyright (c) 2026-present Piyush Pradhan
 
 The numerical algorithm (Boundary Data Immersion Method, predictor-corrector time stepping, flux-limited QUICK convection and
 geometric multigrid pressure solver) is adapted from WaterLily.jl, https://github.com/WaterLily-jl/WaterLily.jl, distributed under
