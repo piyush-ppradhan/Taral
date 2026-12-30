@@ -93,16 +93,21 @@ def momentum_flux(u, nu, scheme):
     """
     dim = len(u)
 
-    def window(a, j, shift, axis=None):  # interior cells plus the upper face along j, shifted along axis
-        return a[tuple(slice(2 + shift * (k == axis), n - 2 + (k == j) + shift * (k == axis)) for k, n in enumerate(a.shape))]
+    def flux(i, j, side, extra=0):
+        """Flux of component i through the lower (side 0) or upper (side 1) face j of its cells, and ``extra`` cells above them."""
 
-    rate = []
-    for i in range(dim):
-        total = 0
-        for j in range(dim):
-            carrier = (window(u[j], j, 0) + window(u[j], j, -1, i)) / 2
-            uu, up, dn, dd = (window(u[i], j, s, j) for s in (-2, -1, 0, 1))
-            flux = carrier * jnp.where(carrier > 0, scheme(uu, up, dn), scheme(dd, dn, up)) - nu * (dn - up)
-            total += cut(flux, j, None, -1) - cut(flux, j, 1)
-        rate.append(total)
-    return rate
+        def at(a, *shifts):  # values in these cells, shifted by (axis, cells)
+            offset = [2 + sum(m for k, m in shifts if k == axis) for axis in range(dim)]
+            return a[tuple(slice(o, o + n - 4 + extra * (k == j)) for k, (o, n) in enumerate(zip(offset, a.shape)))]
+
+        carrier = (at(u[j], (j, side)) + at(u[j], (j, side), (i, -1))) / 2
+        uu, up, dn, dd = (at(u[i], (j, side + s)) for s in (-2, -1, 0, 1))
+        return carrier * jnp.where(carrier > 0, scheme(uu, up, dn), scheme(dd, dn, up)) - nu * (dn - up)
+
+    def balance(i, j):
+        if u[0].dtype == jnp.float32:  # limited by memory bandwidth: computing each flux twice is faster than storing it
+            return flux(i, j, 0) - flux(i, j, 1)
+        faces = flux(i, j, 0, extra=1)  # double precision is slow on many GPUs: compute each flux once
+        return cut(faces, j, None, -1) - cut(faces, j, 1)
+
+    return [sum(balance(i, j) for j in range(dim)) for i in range(dim)]

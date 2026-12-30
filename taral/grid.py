@@ -74,12 +74,15 @@ class Grid:
         below, above = cut(a, axis, -width), cut(a, axis, None, width)
         if axis == 0 and self.n_devices > 1:
             ring = [(k, (k + 1) % self.n_devices) for k in range(self.n_devices)]
+            if self.n_devices == 2:  # both neighbours are the same device: one message is faster than two
+                both = lax.ppermute(jnp.concatenate([below, above]), AXIS, ring)
+                return both[:width], both[width:]
             below, above = lax.ppermute(below, AXIS, ring), lax.ppermute(above, AXIS, [(b, a) for a, b in ring])
         return below, above
 
-    def pad(self, a, axis):
-        """Extend ``a`` by one periodic layer on both sides along ``axis``."""
-        below, above = self.neighbours(a, axis)
+    def pad(self, a, axis, width=1):
+        """Extend ``a`` by ``width`` periodic layers on both sides along ``axis``."""
+        below, above = self.neighbours(a, axis, width)
         return jnp.concatenate([below, a, above], axis)
 
     def sum(self, a, axis=None):

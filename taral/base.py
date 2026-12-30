@@ -313,7 +313,8 @@ class Simulation:
         for i in range(self.dim):
             for j in range(self.dim):
                 padded[i] = self._pad(padded[i], i, j, 2, t, outflow)
-        rate = momentum_flux(padded, self.nu, self.scheme)
+        # The barrier keeps XLA from splitting the padding into one copy per direction
+        rate = momentum_flux(lax.optimization_barrier(padded), self.nu, self.scheme)
         return [r + self._applied_force(i, t) for i, r in enumerate(rate)]
 
     def _applied_force(self, i, t):
@@ -355,9 +356,9 @@ class Simulation:
         grid = self.grid
         divergence = sum(a - b for a, b in (self._faces(u[i], i, t, outflow) for i in range(self.dim)))
         if self.moving:
-            divergence -= self._solid_dilatation(fields[2], levels[0].L)
+            divergence -= self._solid_dilatation(fields[2], [levels[0].faces(i) for i in range(self.dim)])
         p, cycles = solve(levels, p * dt, divergence, self.tol, self.max_cycles)
-        u = [a - cut(levels[0].L[i], i, None, -1) * (p - cut(grid.pad(p, i), i, None, -2)) for i, a in enumerate(u)]
+        u = [a - cut(levels[0].faces(i), i, None, -1) * (p - cut(grid.pad(p, i), i, None, -2)) for i, a in enumerate(u)]
         return u, p / dt, cycles
 
     def _solid_dilatation(self, v, faces):

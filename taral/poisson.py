@@ -11,11 +11,15 @@ from .grid import AXIS, Grid, cut
 
 # Levels with fewer cells are solved redundantly on every device: a halo exchange costs more than the work it splits
 GATHER_CELLS = 32**3
+SWEEPS = 4  # Gauss-Seidel sweeps per smoothing
 
 
 class Level(NamedTuple):
     """
     One multigrid level of ``A x = sum_j d_j(L_j d_j x)``.
+
+    With several devices, the coefficients include ``halo`` ghost layers on both sides along x. The smoother then exchanges one deep
+    halo instead of one layer per sweep, and repeats the work of the neighbour in it: latency costs more than arithmetic.
 
     Parameters
     ----------
@@ -30,6 +34,28 @@ class Level(NamedTuple):
     grid: Grid
     L: list
     inv_diag: jnp.ndarray
+
+    @property
+    def halo(self):
+        """Number of ghost layers along x."""
+        return _halo(self.grid)
+
+    def faces(self, j, ghosts=0):
+        """Return the coefficients of the faces along ``j`` of the cells with ``ghosts`` layers along x."""
+        return _trim(self.L[j], self.halo - ghosts)
+
+    def smoothing(self, ghosts=0):
+        """Return the inverse diagonal in the cells with ``ghosts`` layers along x."""
+        return _trim(self.inv_diag, self.halo - ghosts)
+
+
+def _halo(grid):
+    return min(SWEEPS + 1, grid.local_shape[0] - 1) if grid.n_devices > 1 else 0
+
+
+def _trim(a, n):
+    """Remove ``n`` layers on both sides along x, unless ``a`` is uniform along it."""
+    return a[n : a.shape[0] - n] if a.shape[0] > 1 else a
 
 
 def _coarsen(a, axis):
@@ -62,7 +88,12 @@ def build_levels(grid, L, max_levels=11):
     """
     levels = []
     while True:
-        faces = [jnp.concatenate([a, grid.neighbours(a, j)[1]], j) for j, a in enumerate(L)]
+        halo = _halo(grid)
+        below, above = grid.neighbours(L[0], 0, halo + 1)
+        faces = [jnp.concatenate([below[1:], L[0], above])]
+        for j, a in enumerate(L[1:], 1):
+            a = grid.pad(a, 0, halo) if halo and a.shape[0] > 1 else a
+            faces.append(jnp.concatenate([a, cut(a, j, None, 1)], j))
         diag = -sum(cut(a, j, None, -1) + cut(a, j, 1) for j, a in enumerate(faces))
         levels.append(Level(grid, faces, jnp.where(diag == 0, 0, 1 / jnp.where(diag == 0, 1, diag))))
         halve = [n % 2 == 0 and n > 2 for n in grid.shape]
@@ -102,35 +133,52 @@ def _prolongate(fine, coarse, x):
     return x
 
 
-def apply_operator(level, x):
-    """Return ``A x``."""
-    out = 0
-    for j, a in enumerate(level.L):
-        flux = a * jnp.diff(level.grid.pad(x, j), axis=j)
-        out += cut(flux, j, 1) - cut(flux, j, None, -1)
-    return out
+def _stencil(level, x, ghosts):
+    """
+    Return the centre values and, per direction, the coefficients and values below and above them.
+
+    ``x`` has ``ghosts > 0`` layers along x, one more than the results.
+    """
+    centre, sides = cut(x, 0, 1, -1), []
+    for j in range(level.grid.dim):
+        a, p = level.faces(j, ghosts - 1), level.grid.pad(centre, j) if j else x
+        sides.append((cut(a, j, None, -1), cut(a, j, 1), cut(p, j, None, -2), cut(p, j, 2)))
+    return centre, sides
 
 
-def _increment(level, x, r, e, omega=1):
-    return x + omega * e, r - omega * apply_operator(level, e)
+def apply_operator(level, x, ghosts=0):
+    """Return ``A x`` in the cells of this device; ``x`` has ``ghosts`` layers along x."""
+    x = _trim(x, ghosts - 1) if ghosts else level.grid.pad(x, 0)
+    centre, sides = _stencil(level, x, 1)
+    return sum(high * (above - centre) - low * (centre - below) for low, high, below, above in sides)
 
 
-def _smooth(level, x, r, omega, sweeps=4):
+def _increment(level, x, r, e, omega=1, ghosts=0):
+    return x + omega * _trim(e, ghosts), r - omega * apply_operator(level, e, ghosts)
+
+
+def _smooth(level, x, r, omega):
     """Red-black Gauss-Seidel sweeps on the correction, then one relaxed increment."""
-    grid, colour = level.grid, sum(level.grid.index(k) for k in range(level.grid.dim))
-    e = r * level.inv_diag
-    for sweep in range(1, sweeps + 1):
-        s = r
-        for j, a in enumerate(level.L):
-            p = grid.pad(e, j)
-            s = s - cut(a, j, None, -1) * cut(p, j, None, -2) - cut(a, j, 1) * cut(p, j, 2)
-        e = jnp.where((colour + sweep) % 2 == 1, s * level.inv_diag, e)
-    return _increment(level, x, r, e, omega)
+    grid, halo = level.grid, level.halo
+    source = grid.pad(r, 0, halo) if halo else r
+    e, ghosts = source * level.inv_diag, halo
+    for sweep in range(1, SWEEPS + 1):
+        if not ghosts:
+            ghosts = max(halo, 1)
+            e = grid.pad(e, 0, ghosts)
+        centre, sides = _stencil(level, e, ghosts)
+        ghosts -= 1
+        s = _trim(source, halo - ghosts)
+        for low, high, below, above in sides:
+            s = s - low * below - high * above
+        colour = grid.index(0, ghosts) % grid.shape[0] + sum(grid.index(k) for k in range(1, grid.dim))
+        e = jnp.where((colour + sweep) % 2 == 1, s * level.smoothing(ghosts), centre)
+    return _increment(level, x, r, e, omega, ghosts)
 
 
 def _v_cycle(levels, x, r, omega):
     fine, coarse = levels[:2]
-    x, r = _increment(fine, x, r, r * fine.inv_diag)
+    x, r = _increment(fine, x, r, r * fine.smoothing())
     r_coarse = _restrict(fine, coarse, r)
     x_coarse = jnp.zeros_like(r_coarse)
     if len(levels) > 2:
@@ -162,7 +210,7 @@ def solve(levels, x, z, tol=2e-3, max_cycles=32):
         Number of V-cycles used.
     """
     level = levels[0]
-    grid, active = level.grid, level.inv_diag != 0
+    grid, active = level.grid, level.smoothing() != 0
     r = jnp.where(active, z - apply_operator(level, x), 0)
     # The singular system is solvable only if the residual sums to zero: spread the imbalance over the solved cells
     r = jnp.where(active, r - grid.sum(r) / grid.sum(active), 0)

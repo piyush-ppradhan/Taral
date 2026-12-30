@@ -36,12 +36,15 @@ def test_operator_annihilates_constants_and_skips_solid():
     assert jnp.all(levels[0].inv_diag[4:8, 4:8] == 0) and levels[0].inv_diag[8, 8] != 0
 
 
-def test_split_solve_is_identical():
-    shape = (128, 32, 16)
+@pytest.mark.parametrize("nx, n_devices, periodic", [(128, 2, False), (128, 4, True), (12, 4, False), (8, 4, True), (6, 2, True)])
+def test_split_solve_is_identical(nx, n_devices, periodic):  # also with slabs thinner than the halo of the smoother
+    if n_devices > jax.device_count():
+        pytest.skip("not enough devices")
+    shape = (nx, 32, 16)
     z = jax.random.normal(jax.random.key(0), shape, jnp.float64)
 
     def run(n_devices):
-        grid = Grid(shape, (False, True, False), n_devices)
+        grid = Grid(shape, (periodic, True, False), n_devices)
 
         def local(z):
             levels = build_levels(grid, open_fractions(grid, z.dtype))
@@ -53,6 +56,6 @@ def test_split_solve_is_identical():
             local = jax.shard_map(local, mesh=mesh, in_specs=P(AXIS), out_specs=(P(AXIS), P()))
         return jax.jit(local)(z)
 
-    (x1, n1), (x2, n2) = run(1), run(2)
+    (x1, n1), (x2, n2) = run(1), run(n_devices)
     assert n1 == n2
     np.testing.assert_allclose(x1, x2, atol=1e-10)

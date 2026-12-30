@@ -1,5 +1,4 @@
 # Taral
-
 <p align="center">
   <img src="assets/bunny.gif" alt="Vortex sheets shed by the Stanford bunny">
   <br>
@@ -20,8 +19,7 @@ algorithm of [WaterLily.jl](https://github.com/WaterLily-jl/WaterLily.jl) with a
 - VTK and XDMF output for ParaView, and checkpoints that restart on another number of devices
 
 ## Installation
-
-taral runs on every backend of JAX. Install it with the extra for your hardware, in a fresh environment (one backend per environment):
+Taral runs on every backend of JAX. Install it with the extra for your hardware, in a fresh environment (one backend per environment):
 
 | Hardware | Command |
 | --- | --- |
@@ -38,10 +36,7 @@ From a source checkout, replace `taral` by `.`, as in `pip install -e ".[cuda13]
 [JAX installation guide](https://docs.jax.dev/en/latest/installation.html) lists the supported systems and drivers. JAX uses the accelerator
 if it finds one; `python -c "import jax; print(jax.devices())"` shows which, and the environment variable `JAX_PLATFORMS=cpu` selects another.
 
-taral is tested on CPUs and NVIDIA GPUs. It uses no backend-specific operations, but has not been run on AMD, Intel or TPU hardware yet.
-
 ## Usage
-
 Subclass `Simulation` and override what you need: `set_body`, `initial_velocity`, `boundary_velocity`, `get_force` and `output_data`.
 
 ```python
@@ -86,27 +81,13 @@ multigrid convergence. `nx` must be a multiple of the number of devices.
 
 ## Performance
 
-Million cell updates per second (MLUPS) on NVIDIA RTX A5500 GPUs, 256³ cells, one V-cycle per pressure solve:
+Million cell updates per second (MLUPS) on NVIDIA RTX A5500 GPUs with JAX 0.12.2, one V-cycle per pressure solve:
 
-| Case | Precision | 1 GPU | 2 GPUs |
-| --- | --- | --- | --- |
-| Taylor-Green | f32/f32 | 612 | 1011 |
-| Taylor-Green | f64/f64 | 183 | 355 |
-| Static sphere | f32/f32 | 430 | 735 |
-| Static sphere | f64/f64 | 114 | 254 |
-
-Small grids gain nothing from a second GPU (128³: 607 and 604 MLUPS).
-
-## Validation
-
-The tests compare forces, time steps and V-cycle counts with values computed by WaterLily.jl, for a cylinder, a moving ellipse and an
-accelerating frame. With periodic directions the two codes agree to the solver tolerance rather than to round-off, because taral updates the
-periodic ghost cells in every smoother sweep. Not implemented: explicit subgrid-scale models and meshed bodies.
-
-```bash
-pip install -e ".[dev]" && pytest
-```
-
-## License
-
-Apache-2.0. The algorithm is adapted from WaterLily.jl (MIT), see [NOTICE](NOTICE).
+| Case | Cells | Precision | 1 GPU | 2 GPUs | Speedup |
+| --- | --- | --- | --- | --- | --- |
+| Taylor-Green | 256³ | f32/f32 | 995 | 1610 | 1.62 |
+| Taylor-Green | 384³ | f32/f32 | 840 | 1583 | 1.88 |
+| Taylor-Green | 256³ | f64/f64 | 214 | 397 | 1.86 |
+| Static sphere | 256³ | f32/f32 | 510 | 1036 | 2.03 |
+| Static sphere | 384³ | f32/f32 | 433 | 946 | 2.18 |
+| Static sphere | 256³ | f64/f64 | 141 | 298 | 2.11 |
